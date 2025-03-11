@@ -12,6 +12,7 @@
 
 #ifndef __OPLUS_BATTERY_QCOM_SDM8150B_P_H_
 #define __OPLUS_BATTERY_QCOM_SDM8150B_P_H_
+
 #include <linux/alarmtimer.h>
 #include <linux/ktime.h>
 #include <linux/types.h>
@@ -33,6 +34,7 @@
 #include <linux/jiffies.h>
 #include <linux/sched/clock.h>
 #endif
+
 enum print_reason {
 	PR_INTERRUPT	= BIT(0),
 	PR_REGISTER	= BIT(1),
@@ -74,14 +76,14 @@ enum print_reason {
 #define HW_LIMIT_VOTER			"HW_LIMIT_VOTER"
 #ifdef OPLUS_FEATURE_CHG_BASIC
 #define CCDETECT_VOTER			"CCDETECT_VOTER"
-#define DIVIDER_SET_VOTER			"DIVIDER_SET_VOTER"
+#define DIVIDER_SET_VOTER		"DIVIDER_SET_VOTER"
 #endif
 #ifdef OPLUS_FEATURE_CHG_BASIC
 #define PD_DIS_VOTER			"PD_DIS_VOTER"
 #endif
-#ifdef OPLUS_FEATURE_CHG_BASIC//Fanhong.Kong@ProDrv.CHG,add 2018/06/02 for SVOOC OTG
-#define SVOOC_OTG_VOTER		"SVOOC_OTG_VOTER"
-#endif/*OPLUS_FEATURE_CHG_BASIC*/
+#ifdef OPLUS_FEATURE_CHG_BASIC /* Fanhong.Kong@ProDrv.CHG, add 2018/06/02 for SVOOC OTG */
+#define SVOOC_OTG_VOTER			"SVOOC_OTG_VOTER"
+#endif /* OPLUS_FEATURE_CHG_BASIC */
 #define PL_SMB_EN_VOTER			"PL_SMB_EN_VOTER"
 #define FORCE_RECHARGE_VOTER		"FORCE_RECHARGE_VOTER"
 #define LPD_VOTER			"LPD_VOTER"
@@ -101,27 +103,26 @@ enum print_reason {
 #define HDC_IRQ_VOTER			"HDC_IRQ_VOTER"
 #define DETACH_DETECT_VOTER		"DETACH_DETECT_VOTER"
 
-#define BOOST_BACK_STORM_COUNT	3
+#define BOOST_BACK_STORM_COUNT		3
 #ifdef OPLUS_FEATURE_CHG_BASIC
-#define WEAK_CHG_STORM_COUNT	3
+#define WEAK_CHG_STORM_COUNT		3
 #else
-#define WEAK_CHG_STORM_COUNT	8
+#define WEAK_CHG_STORM_COUNT		8
 #endif
 
-#define VBAT_TO_VRAW_ADC(v)		div_u64((u64)v * 1000000UL, 194637UL)
+#define VBAT_TO_VRAW_ADC(v)		div_u64((u64)(v) * 1000000UL, 194637UL)
 
 #define ITERM_LIMITS_PMI632_MA		5000
 #define ITERM_LIMITS_PM8150B_MA		10000
 #define ADC_CHG_ITERM_MASK		32767
 
-
 #ifdef OPLUS_FEATURE_CHG_BASIC
-#define USB_TEMP_HIGH	0x01//bit0
-#define USB_WATER_DETECT	0x02//bit1
-#define USB_RESERVE2	0x04//bit2
-#define USB_RESERVE3	0x08//bit3
-#define USB_RESERVE4	0x10//bit4
-#define USB_DONOT_USE	0x80000000//bit31
+#define USB_TEMP_HIGH			0x01		/* bit0 */
+#define USB_WATER_DETECT		0x02		/* bit1 */
+#define USB_RESERVE2			0x04		/* bit2 */
+#define USB_RESERVE3			0x08		/* bit3 */
+#define USB_RESERVE4			0x10		/* bit4 */
+#define USB_DONOT_USE			0x80000000	/* bit31 */
 #endif
 
 #define SDP_100_MA			100000
@@ -268,13 +269,13 @@ enum chg_term_config_src {
 };
 
 struct smb_irq_info {
-	const char			*name;
-	const irq_handler_t		handler;
-	const bool			wake;
-	const struct storm_watch	storm_data;
-	struct smb_irq_data		*irq_data;
-	int				irq;
-	bool				enabled;
+	const char		*name;
+	const irq_handler_t	handler;
+	const bool		wake;
+	const struct storm_watch storm_data;
+	struct smb_irq_data	*irq_data;
+	int			irq;
+	bool			enabled;
 };
 
 static const unsigned int smblib_extcon_cable[] = {
@@ -295,7 +296,7 @@ enum lpd_stage {
 	LPD_STAGE_NONE,
 	/* started and ongoing */
 	LPD_STAGE_FLOAT,
-	/* cancel if started,  or don't start */
+	/* cancel if started, or don't start */
 	LPD_STAGE_FLOAT_CANCEL,
 	/* confirmed and mitigation measures taken for 60 s */
 	LPD_STAGE_COMMIT,
@@ -339,11 +340,9 @@ struct smb_chg_param {
 	int		min_u;
 	int		max_u;
 	int		step_u;
-	int		(*get_proc)(struct smb_chg_param *param,
-				    u8 val_raw);
+	int		(*get_proc)(struct smb_chg_param *param, u8 val_raw);
 	int		(*set_proc)(struct smb_chg_param *param,
-				    int val_u,
-				    u8 *val_raw);
+				    int val_u, u8 *val_raw);
 };
 
 struct buck_boost_freq {
@@ -352,13 +351,13 @@ struct buck_boost_freq {
 };
 
 struct smb_chg_freq {
-	unsigned int		freq_5V;
-	unsigned int		freq_6V_8V;
-	unsigned int		freq_9V;
-	unsigned int		freq_12V;
-	unsigned int		freq_removal;
-	unsigned int		freq_below_otg_threshold;
-	unsigned int		freq_above_otg_threshold;
+	unsigned int	freq_5V;
+	unsigned int	freq_6V_8V;
+	unsigned int	freq_9V;
+	unsigned int	freq_12V;
+	unsigned int	freq_removal;
+	unsigned int	freq_below_otg_threshold;
+	unsigned int	freq_above_otg_threshold;
 };
 
 struct smb_params {
@@ -422,18 +421,18 @@ struct smb_charger {
 	struct mutex		irq_status_lock;
 
 	/* power supplies */
-	struct power_supply		*batt_psy;
-	struct power_supply		*usb_psy;
-	struct power_supply		*dc_psy;
-	struct power_supply		*bms_psy;
-	struct power_supply		*usb_main_psy;
+	struct power_supply	*batt_psy;
+	struct power_supply	*usb_psy;
+	struct power_supply	*dc_psy;
+	struct power_supply	*bms_psy;
+	struct power_supply	*usb_main_psy;
 #ifdef OPLUS_FEATURE_CHG_BASIC
-	struct power_supply		*ac_psy;
+	struct power_supply	*ac_psy;
 #endif
-	struct power_supply		*usb_port_psy;
-	struct power_supply		*wls_psy;
-	struct power_supply		*cp_psy;
-	enum power_supply_type		real_charger_type;
+	struct power_supply	*usb_port_psy;
+	struct power_supply	*wls_psy;
+	struct power_supply	*cp_psy;
+	enum power_supply_type	real_charger_type;
 
 	/* dual role class */
 	struct dual_role_phy_instance	*dual_role;
@@ -498,19 +497,19 @@ struct smb_charger {
 	int			sec_chg_selected;
 	int			cp_reason;
 #ifdef OPLUS_FEATURE_CHG_BASIC
-	struct delayed_work chg_monitor_work;
+	struct delayed_work	chg_monitor_work;
 #endif
 #ifdef OPLUS_FEATURE_CHG_BASIC
-	struct delayed_work typec_disable_cmd_work;
+	struct delayed_work	typec_disable_cmd_work;
 #endif
 
 #ifdef OPLUS_FEATURE_CHG_BASIC
-	unsigned long long hvdcp_detect_time;
-	unsigned long long hvdcp_detach_time;
-	bool hvdcp_detect_ok;
-	struct delayed_work hvdcp_disable_work;
-	struct delayed_work regist_pd;
-	struct usbpd           *oplus_pd;
+	unsigned long long	hvdcp_detect_time;
+	unsigned long long	hvdcp_detach_time;
+	bool			hvdcp_detect_ok;
+	struct delayed_work	hvdcp_disable_work;
+	struct delayed_work	regist_pd;
+	struct usbpd		*oplus_pd;
 	struct usbpd_svid_handler oplus_svid_handler;
 #endif
 	/* pd */
@@ -522,8 +521,6 @@ struct smb_charger {
 	bool			early_usb_attach;
 	bool			ok_to_pd;
 	bool			typec_legacy;
-	//struct usbpd  		oplus_pd;
-	//struct usbpd_svid_handler oplus_svid_handler;
 
 	/* cached status */
 	bool			system_suspend_supported;
@@ -598,10 +595,10 @@ struct smb_charger {
 	/* workaround flag */
 	u32			wa_flags;
 	int			boost_current_ua;
-	int                     qc2_max_pulses;
+	int			qc2_max_pulses;
 	enum qc2_non_comp_voltage qc2_unsupported_voltage;
 	bool			dbc_usbov;
-    bool			fake_usb_insertion;
+	bool			fake_usb_insertion;
 #ifdef OPLUS_FEATURE_CHG_BASIC
 	bool			fake_typec_insertion;
 #endif
@@ -628,15 +625,15 @@ struct smb_charger {
 
 	/* wireless */
 	int			wireless_vout;
-	#ifdef OPLUS_FEATURE_CHG_BASIC
+#ifdef OPLUS_FEATURE_CHG_BASIC
 	int			pre_current_ma;
-	bool		is_dpdm_on_usb;
+	bool			is_dpdm_on_usb;
 	struct delayed_work	divider_set_work;
 	struct work_struct	dpdm_set_work;
 #endif
 #ifdef OPLUS_FEATURE_CHG_BASIC
 	struct work_struct	chargerid_switch_work;
-	struct mutex pinctrl_mutex;
+	struct mutex		pinctrl_mutex;
 
 	int			ccdetect_gpio;
 	int			ccdetect_irq;
@@ -649,7 +646,7 @@ struct smb_charger {
 	struct pinctrl_state	*usbtemp_gpio12_default;
 	struct delayed_work	ccdetect_work;
 #ifdef OPLUS_CUSTOM_OP_DEF
-	struct delayed_work connect_check_work;
+	struct delayed_work	connect_check_work;
 #endif
 #endif
 #ifdef OPLUS_FEATURE_CHG_BASIC
@@ -662,6 +659,7 @@ struct smb_charger {
 	struct pinctrl_state	*shipmode_id_active;
 #endif
 };
+
 enum skip_reason {
 	REASON_OTG_ENABLED	= BIT(0),
 	REASON_FLASH_ENABLED	= BIT(1)
@@ -688,12 +686,12 @@ struct smb_dt_props {
 	int			term_current_thresh_lo_ma;
 
 	int			disable_suspend_on_collapse;
-    
-	int	dc_icl_ua;
-	int	boost_threshold_ua;
-	int	wipower_max_uw;
-	int	min_freq_khz;
-	int	max_freq_khz;
+
+	int			dc_icl_ua;
+	int			boost_threshold_ua;
+	int			wipower_max_uw;
+	int			min_freq_khz;
+	int			max_freq_khz;
 };
 
 struct smb5 {
@@ -704,25 +702,25 @@ struct smb5 {
 };
 
 struct qcom_pmic {
-	struct smb5 *smb5_chip;
-	struct iio_channel 	*pm8150b_vadc_dev;
-	struct iio_channel 	*pm8150b_usbtemp_vadc_dev;
+	struct smb5		*smb5_chip;
+	struct iio_channel	*pm8150b_vadc_dev;
+	struct iio_channel	*pm8150b_usbtemp_vadc_dev;
 
-	/* for complie*/
+	/* for compile */
 	bool			otg_pulse_skip_dis;
 	int			pulse_cnt;
-	unsigned int	therm_lvl_sel;
+	unsigned int		therm_lvl_sel;
 	bool			psy_registered;
 	int			usb_online;
-	
+
 	/* copy from msm8976_pmic begin */
 	int			bat_charging_state;
-	bool	 		suspending;
+	bool			suspending;
 	bool			aicl_suspend;
 	bool			usb_hc_mode;
-	int    		usb_hc_count;
+	int			usb_hc_count;
 	bool			hc_mode_flag;
-	/* copy form msm8976_pmic end */
+	/* copy from msm8976_pmic end */
 };
 
 int smblib_read(struct smb_charger *chg, u16 addr, u8 *val);
@@ -742,17 +740,17 @@ int smblib_set_usb_suspend(struct smb_charger *chg, bool suspend);
 int smblib_set_dc_suspend(struct smb_charger *chg, bool suspend);
 
 int smblib_mapping_soc_from_field_value(struct smb_chg_param *param,
-					     int val_u, u8 *val_raw);
+					int val_u, u8 *val_raw);
 int smblib_mapping_cc_delta_to_field_value(struct smb_chg_param *param,
 					   u8 val_raw);
 int smblib_mapping_cc_delta_from_field_value(struct smb_chg_param *param,
 					     int val_u, u8 *val_raw);
 int smblib_set_chg_freq(struct smb_chg_param *param,
-				int val_u, u8 *val_raw);
+			int val_u, u8 *val_raw);
 int smblib_set_prop_boost_current(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				  const union power_supply_propval *val);
 int smblib_set_aicl_cont_threshold(struct smb_chg_param *param,
-				int val_u, u8 *val_raw);
+				   int val_u, u8 *val_raw);
 int smblib_vbus_regulator_enable(struct regulator_dev *rdev);
 int smblib_vbus_regulator_disable(struct regulator_dev *rdev);
 int smblib_vbus_regulator_is_enabled(struct regulator_dev *rdev);
@@ -782,117 +780,117 @@ irqreturn_t temp_change_irq_handler(int irq, void *data);
 irqreturn_t usbin_ov_irq_handler(int irq, void *data);
 irqreturn_t sdam_sts_change_irq_handler(int irq, void *data);
 int smblib_get_prop_input_suspend(struct smb_charger *chg,
-				union power_supply_propval *val);
+				  union power_supply_propval *val);
 int smblib_get_prop_batt_present(struct smb_charger *chg,
-				union power_supply_propval *val);
+				 union power_supply_propval *val);
 int smblib_get_prop_batt_capacity(struct smb_charger *chg,
-				union power_supply_propval *val);
+				  union power_supply_propval *val);
 int smblib_get_prop_batt_status(struct smb_charger *chg,
 				union power_supply_propval *val);
 int smblib_get_prop_batt_charge_type(struct smb_charger *chg,
-				union power_supply_propval *val);
+				     union power_supply_propval *val);
 int smblib_get_prop_batt_charge_done(struct smb_charger *chg,
-				union power_supply_propval *val);
+				     union power_supply_propval *val);
 int smblib_get_prop_batt_health(struct smb_charger *chg,
 				union power_supply_propval *val);
 int smblib_get_prop_system_temp_level(struct smb_charger *chg,
-				union power_supply_propval *val);
+				      union power_supply_propval *val);
 int smblib_get_prop_system_temp_level_max(struct smb_charger *chg,
-				union power_supply_propval *val);
+					  union power_supply_propval *val);
 int smblib_get_prop_input_current_limited(struct smb_charger *chg,
-				union power_supply_propval *val);
+					  union power_supply_propval *val);
 int smblib_get_prop_batt_iterm(struct smb_charger *chg,
-				union power_supply_propval *val);
+			       union power_supply_propval *val);
 int smblib_set_prop_input_suspend(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				  const union power_supply_propval *val);
 int smblib_set_prop_batt_capacity(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				  const union power_supply_propval *val);
 int smblib_set_prop_batt_status(struct smb_charger *chg,
 				const union power_supply_propval *val);
 int smblib_set_prop_system_temp_level(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				      const union power_supply_propval *val);
 int smblib_set_prop_input_current_limited(struct smb_charger *chg,
-				const union power_supply_propval *val);
+					  const union power_supply_propval *val);
 
 int smblib_get_prop_dc_present(struct smb_charger *chg,
-				union power_supply_propval *val);
+			       union power_supply_propval *val);
 int smblib_get_prop_dc_online(struct smb_charger *chg,
-				union power_supply_propval *val);
+			      union power_supply_propval *val);
 int smblib_get_prop_dc_current_max(struct smb_charger *chg,
-				union power_supply_propval *val);
+				   union power_supply_propval *val);
 int smblib_set_prop_dc_current_max(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				   const union power_supply_propval *val);
 int smblib_get_prop_dc_voltage_now(struct smb_charger *chg,
-				union power_supply_propval *val);
+				   union power_supply_propval *val);
 int smblib_get_prop_dc_voltage_max(struct smb_charger *chg,
-				union power_supply_propval *val);
+				   union power_supply_propval *val);
 int smblib_get_prop_voltage_wls_output(struct smb_charger *chg,
-				union power_supply_propval *val);
+				       union power_supply_propval *val);
 int smblib_set_prop_voltage_wls_output(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				       const union power_supply_propval *val);
 int smblib_set_prop_dc_reset(struct smb_charger *chg);
 int smblib_get_prop_usb_present(struct smb_charger *chg,
 				union power_supply_propval *val);
 int smblib_get_prop_usb_online(struct smb_charger *chg,
-				union power_supply_propval *val);
+			       union power_supply_propval *val);
 int smblib_get_prop_usb_suspend(struct smb_charger *chg,
 				union power_supply_propval *val);
 int smblib_get_prop_usb_voltage_max(struct smb_charger *chg,
-				union power_supply_propval *val);
+				    union power_supply_propval *val);
 int smblib_get_prop_usb_voltage_max_design(struct smb_charger *chg,
-				union power_supply_propval *val);
+					   union power_supply_propval *val);
 int smblib_set_prop_usb_voltage_max_limit(struct smb_charger *chg,
-				const union power_supply_propval *val);
+					  const union power_supply_propval *val);
 int smblib_get_prop_usb_voltage_now(struct smb_charger *chg,
-				union power_supply_propval *val);
+				    union power_supply_propval *val);
 int smblib_get_prop_low_power(struct smb_charger *chg,
-				union power_supply_propval *val);
+			      union power_supply_propval *val);
 int smblib_get_prop_usb_current_now(struct smb_charger *chg,
-				union power_supply_propval *val);
+				    union power_supply_propval *val);
 int smblib_get_prop_typec_cc_orientation(struct smb_charger *chg,
-				union power_supply_propval *val);
+					 union power_supply_propval *val);
 int smblib_get_prop_typec_select_rp(struct smb_charger *chg,
-				union power_supply_propval *val);
+				    union power_supply_propval *val);
 int smblib_get_prop_typec_power_role(struct smb_charger *chg,
-				union power_supply_propval *val);
+				     union power_supply_propval *val);
 int smblib_get_prop_input_current_settled(struct smb_charger *chg,
-				union power_supply_propval *val);
+					  union power_supply_propval *val);
 int smblib_get_prop_input_voltage_settled(struct smb_charger *chg,
-				union power_supply_propval *val);
+					  union power_supply_propval *val);
 int smblib_get_prop_pd_in_hard_reset(struct smb_charger *chg,
-			       union power_supply_propval *val);
+				    union power_supply_propval *val);
 int smblib_get_pe_start(struct smb_charger *chg,
-			       union power_supply_propval *val);
+			union power_supply_propval *val);
 int smblib_get_prop_charger_temp(struct smb_charger *chg,
-				union power_supply_propval *val);
+				 union power_supply_propval *val);
 int smblib_get_prop_die_health(struct smb_charger *chg);
 int smblib_get_prop_connector_health(struct smb_charger *chg);
 int smblib_get_prop_vph_voltage_now(struct smb_charger *chg,
-				union power_supply_propval *val);
+				    union power_supply_propval *val);
 int smblib_set_prop_pd_current_max(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				   const union power_supply_propval *val);
 int smblib_set_prop_sdp_current_max(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				    const union power_supply_propval *val);
 int smblib_set_prop_pd_voltage_max(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				   const union power_supply_propval *val);
 int smblib_set_prop_pd_voltage_min(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				   const union power_supply_propval *val);
 int smblib_set_prop_typec_power_role(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				     const union power_supply_propval *val);
 int smblib_set_prop_typec_select_rp(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				    const union power_supply_propval *val);
 int smblib_set_prop_pd_active(struct smb_charger *chg,
-				const union power_supply_propval *val);
+			      const union power_supply_propval *val);
 int smblib_set_prop_pd_in_hard_reset(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				     const union power_supply_propval *val);
 int smblib_set_prop_ship_mode(struct smb_charger *chg,
-				const union power_supply_propval *val);
+			      const union power_supply_propval *val);
 int smblib_set_prop_rechg_soc_thresh(struct smb_charger *chg,
-				const union power_supply_propval *val);
+				     const union power_supply_propval *val);
 void smblib_suspend_on_debug_battery(struct smb_charger *chg);
 int smblib_rerun_apsd_if_required(struct smb_charger *chg);
 int smblib_get_prop_fcc_delta(struct smb_charger *chg,
-				union power_supply_propval *val);
+			      union power_supply_propval *val);
 int smblib_get_thermal_threshold(struct smb_charger *chg, u16 addr, int *val);
 int smblib_dp_dm(struct smb_charger *chg, int val);
 int smblib_disable_hw_jeita(struct smb_charger *chg, bool disable);
@@ -901,31 +899,31 @@ int smblib_set_icl_current(struct smb_charger *chg, int icl_ua);
 int smblib_get_icl_current(struct smb_charger *chg, int *icl_ua);
 int smblib_get_charge_current(struct smb_charger *chg, int *total_current_ua);
 int smblib_get_prop_pr_swap_in_progress(struct smb_charger *chg,
-				union power_supply_propval *val);
+					union power_supply_propval *val);
 int smblib_set_prop_pr_swap_in_progress(struct smb_charger *chg,
-				const union power_supply_propval *val);
+					const union power_supply_propval *val);
 int smblib_force_dr_mode(struct smb_charger *chg, int mode);
 int smblib_get_prop_from_bms(struct smb_charger *chg,
-				enum power_supply_property psp,
-				union power_supply_propval *val);
+			     enum power_supply_property psp,
+			     union power_supply_propval *val);
 int smblib_get_iio_channel(struct smb_charger *chg, const char *propname,
-					struct iio_channel **chan);
+			   struct iio_channel **chan);
 int smblib_read_iio_channel(struct smb_charger *chg, struct iio_channel *chan,
-							int div, int *data);
+			    int div, int *data);
 int smblib_configure_hvdcp_apsd(struct smb_charger *chg, bool enable);
 int smblib_icl_override(struct smb_charger *chg, enum icl_override_mode mode);
 enum alarmtimer_restart smblib_lpd_recheck_timer(struct alarm *alarm,
-				ktime_t time);
+						  ktime_t time);
 int smblib_toggle_smb_en(struct smb_charger *chg, int toggle);
 void smblib_hvdcp_detect_enable(struct smb_charger *chg, bool enable);
 void smblib_hvdcp_exit_config(struct smb_charger *chg);
 void smblib_apsd_enable(struct smb_charger *chg, bool enable);
 int smblib_force_vbus_voltage(struct smb_charger *chg, u8 val);
 int smblib_get_irq_status(struct smb_charger *chg,
-				union power_supply_propval *val);
+			  union power_supply_propval *val);
 #ifdef OPLUS_CUSTOM_OP_DEF
 int smblib_set_prop_reset_rd(struct smb_charger *chg,
-				const union power_supply_propval *val);
+			     const union power_supply_propval *val);
 #endif
 
 int smblib_init(struct smb_charger *chg);
