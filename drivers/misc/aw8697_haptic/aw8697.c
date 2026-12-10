@@ -71,7 +71,7 @@
 
 
 #define AW8697_MAX_FIRMWARE_LOAD_CNT 20
-#define OP_AW_DEBUG
+//#define OP_AW_DEBUG
 //#define AISCAN_CTRL
 /******************************************************
  *
@@ -4856,6 +4856,7 @@ static unsigned char aw8697_haptic_rtp_get_fifo_afi(struct aw8697 *aw8697)
  * rtp
  *
  *****************************************************/
+#ifdef OP_AW_DEBUG
 static void aw8697_dump_rtp_regs(struct aw8697 *aw8697)
 {
     unsigned char reg_val = 0;
@@ -4878,6 +4879,7 @@ static void aw8697_dump_rtp_regs(struct aw8697 *aw8697)
     aw8697_i2c_read(aw8697, 0x30, &reg_val);
     pr_info("%s reg_0x30 = 0x%02x\n", __func__, reg_val);
 }
+#endif
 
 static void aw8697_pm_qos_enable(struct aw8697 *aw8697, bool enabled)
 {
@@ -4902,7 +4904,9 @@ static int aw8697_haptic_rtp_init(struct aw8697 *aw8697)
 
     aw8697->rtp_cnt = 0;
     mutex_lock(&aw8697->rtp_lock);
+#ifdef OP_AW_DEBUG
     aw8697_dump_rtp_regs(aw8697);
+#endif
     aw8697_haptic_play_go(aw8697, true);
     while((!aw8697_haptic_rtp_get_fifo_afi(aw8697)) &&
             (aw8697->play_mode == AW8697_HAPTIC_RTP_MODE)) {
@@ -4932,7 +4936,9 @@ static int aw8697_haptic_rtp_init(struct aw8697 *aw8697)
 		if (aw8697->rtp_cnt == aw8697_rtp->len || (glb_state_val & 0x0f) == 0) {
 			pr_info("%s: rtp update complete, glb_state_val=0x%x\n", __func__, glb_state_val);
             aw8697->rtp_cnt = 0;
+#ifdef OP_AW_DEBUG
             aw8697_dump_rtp_regs(aw8697);
+#endif
             mutex_unlock(&aw8697->rtp_lock);
             aw8697_pm_qos_enable(aw8697, false);
             return 0;
@@ -5988,7 +5994,6 @@ static int aw8697_rtp_regroup_work(struct aw8697 *aw8697)
  * haptic - audio
  *
  *****************************************************/
-#ifdef OP_AW_DEBUG
 #if 0
 static int aw8697_haptic_audio_uevent_report_scan(struct aw8697 *aw8697, bool flag)
 {
@@ -6010,6 +6015,7 @@ static int aw8697_haptic_audio_uevent_report_scan(struct aw8697 *aw8697, bool fl
     return 0;
 }
 #endif
+
 static int aw8697_haptic_audio_ctr_list_insert(
     struct haptic_audio *haptic_audio, struct haptic_ctr *haptic_ctr)
 {
@@ -6072,7 +6078,6 @@ static int aw8697_haptic_audio_off(struct aw8697 *aw8697)
 
     return 0;
 }
-#endif
 
 /*****************************************************
  *
