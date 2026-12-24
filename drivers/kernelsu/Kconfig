@@ -81,9 +81,7 @@ config KSU_SUSFS
 	depends on KSU=y && KSU_MANUAL_HOOK && THREAD_INFO_IN_TASK
 	default y
 	help
-	  Build SUSFS root hiding into the kernel. The KernelSU call sites in
-	  fs/, kernel/ and drivers/input/ of this tree are compiled under this
-	  option, so manual hook mode needs it.
+	  Build SUSFS root hiding into the kernel. It needs manual hook mode.
 
 config KSU_SUSFS_SUS_PATH
 	bool "Hide suspicious paths"
