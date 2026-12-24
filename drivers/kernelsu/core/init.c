@@ -24,6 +24,9 @@
 #include "feature/selinux_hide.h"
 #include "feature/shell_su_adb_only.h"
 #include "feature/adb_root.h"
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs.h>
+#endif
 #include "feature/module_blacklist.h"
 
 extern void __init ksu_lsm_hook_init(void);
@@ -135,6 +138,9 @@ int __init kernelsu_init(void)
         return -ENOSYS;
     }
 
+#ifdef CONFIG_KSU_SUSFS
+	susfs_init();
+#endif
 	ksu_init_symbol_resolver();
 	ksu_module_blacklist_init();
 	ksu_feature_init();

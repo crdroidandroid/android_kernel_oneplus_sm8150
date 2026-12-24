@@ -36,6 +36,11 @@
 #include "policy/app_profile.h"
 #include "selinux/selinux.h"
 #include "sulog/event.h"
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/fs_struct.h>
+#include <linux/susfs_def.h>
+#include "feature/adb_root.h"
+#endif
 
 #define SU_PATH "/system/bin/su"
 #define SH_PATH "/system/bin/sh"
@@ -90,6 +95,7 @@ static char __user *ksud_user_path(void)
 	return userspace_stack_buffer(ksud_path, sizeof(ksud_path));
 }
 
+#ifndef CONFIG_KSU_SUSFS
 int ksu_handle_faccessat(int *dfd, const char __user **filename_user,
 		int *mode, int *__unused_flags)
 {
@@ -145,6 +151,8 @@ int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags)
 
 	return 0;
 }
+
+#endif
 
 static long ksu_handle_execve_sucompat_common(const char __user **filename_user,
 		const char __user *const __user *argv_user, bool execveat,
@@ -244,6 +252,133 @@ long ksu_handle_execveat_sucompat_user(const char __user **filename_user, int or
 			true, regs);
 }
 
+#ifdef CONFIG_KSU_SUSFS
+/*
+ * SUSFS flavour of sucompat: the fs/ call sites hand over the struct filename
+ * of the syscall, which is rewritten in place. Nothing is written to the
+ * caller's memory. All "may this task see su" checks live here.
+ */
+static bool ksu_wants_su(const struct filename *name)
+{
+	if (!ksu_su_compat_enabled)
+		return false;
+
+	if (susfs_is_current_proc_no_su())
+		return false;
+
+	if (!ksu_is_allow_uid_for_current(current_uid().val))
+		return false;
+
+	if (IS_ERR(name) || strcmp(name->name, SU_PATH))
+		return false;
+
+	if (current_chrooted()) {
+		pr_info("su ignored for chrooted pid %d\n", current->pid);
+		return false;
+	}
+
+	return true;
+}
+
+/* All replacements are no longer than SU_PATH, so they fit in the buffer. */
+static void ksu_rewrite_su(struct filename *name, const char *path)
+{
+	BUILD_BUG_ON(sizeof(SH_PATH) > sizeof(SU_PATH));
+	BUILD_BUG_ON(sizeof(KSUD_PATH) > sizeof(SU_PATH));
+	strcpy((char *)name->name, path);
+}
+
+int ksu_handle_faccessat(int *dfd, struct filename **filename, int *mode,
+			 int *__unused_flags)
+{
+	if (ksu_wants_su(*filename)) {
+		ksu_compat_sulog('a');
+		pr_info("faccessat su->sh!\n");
+		ksu_rewrite_su(*filename, SH_PATH);
+	}
+
+	return 0;
+}
+
+int ksu_handle_stat(int *dfd, struct filename **filename, int *flags)
+{
+	if (ksu_wants_su(*filename)) {
+		ksu_compat_sulog('s');
+		pr_info("newfstatat su->sh!\n");
+		ksu_rewrite_su(*filename, SH_PATH);
+	}
+
+	return 0;
+}
+
+/* exec by a process init spawned, before it changes domain */
+static void ksu_handle_init_exec(const char *path, struct user_arg_ptr *envp)
+{
+	long ret;
+
+	if (!strcmp(path, KSUD_PATH)) {
+		pr_info("escape to root for init executing ksud: %d\n", current->pid);
+		escape_to_root_for_init();
+		return;
+	}
+
+	/* Only zygote and adbd children can ever need su. */
+	if (!strstr(path, "/app_process") && !strstr(path, "/adbd") &&
+	    !strstr(path, "/stub_zygote")) {
+		susfs_set_current_proc_no_su();
+		return;
+	}
+
+	ret = ksu_adb_root_handle_execve_kern(path, envp);
+	if (ret)
+		pr_err("adb root failed: %ld\n", ret);
+}
+
+/* Returns 1 if su was redirected, so the caller can set up the su session. */
+int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
+				 void *argv, void *envp, int *flags)
+{
+	struct ksu_sulog_pending_event *pending;
+	struct filename *filename;
+	int ret;
+
+	if (unlikely(!filename_ptr))
+		return 0;
+
+	filename = *filename_ptr;
+	if (IS_ERR(filename))
+		return 0;
+
+	if (current->pid != 1 && is_init(current_cred())) {
+		ksu_handle_init_exec(filename->name, envp);
+		return 0;
+	}
+
+	if (!ksu_wants_su(filename))
+		return 0;
+
+	ksu_compat_sulog('x');
+	pr_info("execve su found\n");
+
+	pending = ksu_sulog_capture_sucompat_exec(filename->name, argv, GFP_KERNEL);
+
+	ret = escape_with_root_profile();
+	if (ret)
+		pr_err("escape_with_root_profile failed: %d\n", ret);
+	ksu_sulog_emit_pending(pending, ret, GFP_KERNEL);
+
+	/* Until the manager has installed ksud, give out a plain shell. */
+	if (!READ_ONCE(ksu_ksud_present))
+		ksu_recheck_ksud();
+	if (!READ_ONCE(ksu_ksud_present)) {
+		ksu_rewrite_su(filename, SH_PATH);
+		return 0;
+	}
+	ksu_rewrite_su(filename, KSUD_PATH);
+
+	return !ret;
+}
+#else
 int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
 				 void *__never_use_argv, void *__never_use_envp,
 				 int *__never_use_flags)
@@ -281,6 +416,7 @@ int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
 
 	return 0;
 }
+#endif
 
 // sucompat: permitted process can execute 'su' to gain root access.
 void __init ksu_sucompat_init()

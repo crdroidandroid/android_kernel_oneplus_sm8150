@@ -214,7 +214,13 @@ int escape_with_root_profile(void)
     }
 #endif
 
+#ifdef CONFIG_KSU_SUSFS
+    /* effective only, and not inheritable: exec of ksud drops it again */
+    u64 cap_for_ksud = profile->capabilities.effective | CAP_TO_MASK(CAP_DAC_READ_SEARCH);
+    memcpy(&cred->cap_effective, &cap_for_ksud, sizeof(cred->cap_effective));
+#else
     memcpy(&cred->cap_effective, &profile->capabilities.effective, sizeof(cred->cap_effective));
+#endif
     memcpy(&cred->cap_permitted, &profile->capabilities.effective, sizeof(cred->cap_permitted));
     memcpy(&cred->cap_bset, &profile->capabilities.effective, sizeof(cred->cap_bset));
     if (profile->uid != 0) {

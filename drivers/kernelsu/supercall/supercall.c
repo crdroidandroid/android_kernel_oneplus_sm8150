@@ -21,6 +21,10 @@
 #include "compat/kernel_compat.h"
 
 #include "sulog/event.h"
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs_def.h>
+#include "supercall/susfs.h"
+#endif
 
 uint32_t ksuver_override = 0;
 
@@ -125,6 +129,13 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 {
 	if (magic1 != KSU_INSTALL_MAGIC1)
 		return 0;
+
+#ifdef CONFIG_KSU_SUSFS
+	if (magic2 == SUSFS_MAGIC) {
+		ksu_handle_susfs_cmd(cmd, arg);
+		return 0;
+	}
+#endif
 
 #ifdef CONFIG_KSU_DEBUG
 	pr_info("sys_reboot: intercepted call! magic: 0x%x id: %d\n", magic1,

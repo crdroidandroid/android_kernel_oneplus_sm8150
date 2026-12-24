@@ -25,9 +25,59 @@
 #include "hook/hook_manager.h"
 #include "feature/kernel_umount.h"
 #include "compat/kernel_compat.h"
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs_def.h>
+#include <linux/workqueue.h>
+#include "selinux/selinux.h"
+
+extern struct work_struct susfs_extra_works;
+#endif
+
+#ifdef CONFIG_KSU_SUSFS
+/*
+ * Flag the processes zygote spawns, which is what the SUSFS hooks key on.
+ * Runs from task_fix_setuid, so current_cred() is still zygote's.
+ */
+static void ksu_susfs_mark_zygote_child(uid_t uid)
+{
+	bool zygote_next;
+
+	if (current_uid().val != 0)
+		return;
+
+	if (susfs_is_sid_equal(current_cred(), susfs_zygote_sid))
+		zygote_next = false;
+	else if (susfs_is_sid_equal(current_cred(), susfs_zygote_next_sid))
+		zygote_next = true;
+	else
+		return;
+
+	/* Isolated services are always treated as to-be-umounted. */
+	if (!is_isolated_process(uid)) {
+		if (is_uid_manager(uid))
+			return;
+
+		if (!is_appuid(uid) || !ksu_uid_should_umount(uid)) {
+			if (!ksu_is_allow_uid_for_current(uid))
+				susfs_set_current_proc_no_su();
+			return;
+		}
+	}
+
+	susfs_set_current_proc_no_su();
+	susfs_set_current_proc_umounted();
+	if (zygote_next)
+		susfs_set_current_proc_umounted_for_zygote_next();
+	schedule_work(&susfs_extra_works);
+}
+#endif
 
 int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
 {
+#ifdef CONFIG_KSU_SUSFS
+	ksu_susfs_mark_zygote_child(new_uid);
+#endif
+
     // we rely on the fact that zygote always call setresuid(3) with same uids
 
     pr_info("handle_setresuid from %d to %d\n", old_uid, new_uid);
