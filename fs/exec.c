@@ -1714,6 +1714,12 @@ static int exec_binprm(struct linux_binprm *bprm)
 /*
  * sys_execve() executes a new program.
  */
+#ifdef CONFIG_KSU_MANUAL_HOOK
+extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,
+			       void *argv, void *envp, int *flags);
+extern int ksu_install_su_fd(void);
+#endif
+
 static int __do_execve_file(int fd, struct filename *filename,
 			    struct user_arg_ptr argv,
 			    struct user_arg_ptr envp,
@@ -1723,9 +1729,19 @@ static int __do_execve_file(int fd, struct filename *filename,
 	struct linux_binprm *bprm;
 	struct files_struct *displaced;
 	int retval;
+#ifdef CONFIG_KSU_MANUAL_HOOK
+	bool is_su = false;
+#endif
 
 	if (IS_ERR(filename))
 		return PTR_ERR(filename);
+
+#ifdef CONFIG_KSU_MANUAL_HOOK
+	/* do_execve_file() has no filename to look at */
+	if (filename)
+		is_su = ksu_handle_execveat(&fd, &filename, &argv, &envp,
+					    &flags) > 0;
+#endif
 
 	/*
 	 * We move the actual failure in case of RLIMIT_NPROC excess from
@@ -1855,6 +1871,10 @@ static int __do_execve_file(int fd, struct filename *filename,
 		putname(filename);
 	if (displaced)
 		put_files_struct(displaced);
+#ifdef CONFIG_KSU_MANUAL_HOOK
+	if (is_su && ksu_install_su_fd() < 0)
+		pr_warn("ksu: no driver fd for su session\n");
+#endif
 	return retval;
 
 out:
