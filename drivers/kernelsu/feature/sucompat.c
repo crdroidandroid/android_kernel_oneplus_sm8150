@@ -263,9 +263,11 @@ static bool ksu_wants_su(const struct filename *name)
 	if (!ksu_su_compat_enabled)
 		return false;
 
-	if (susfs_is_current_proc_no_su())
-		return false;
-
+	/*
+	 * Deliberately no susfs_is_current_proc_no_su() check: zygote sets that
+	 * flag for every uid without root and nothing clears it, so an app
+	 * granted root while running would never find su. The allowlist decides.
+	 */
 	if (!ksu_is_allow_uid_for_current(current_uid().val))
 		return false;
 
