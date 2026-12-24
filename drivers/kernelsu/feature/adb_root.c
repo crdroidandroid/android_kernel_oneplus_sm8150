@@ -9,6 +9,7 @@
 #include <linux/static_key.h>
 #include <linux/slab.h>
 
+#include "runtime/ksud.h"
 #include "adb_root.h"
 #include "arch.h"
 #include "policy/feature.h"
@@ -177,6 +178,38 @@ static long do_ksu_adb_root_handle_execve(const char __user *filename_user,
     escape_to_root_for_adb_root();
     return 0;
 }
+
+#ifdef CONFIG_KSU_SUSFS
+/* Manual hook: the path is already in the kernel and envp has not been read yet. */
+long ksu_adb_root_handle_execve_kern(const char *filename, struct user_arg_ptr *envp)
+{
+    static const char kAdbd[] = "/adbd";
+    size_t len = strlen(filename);
+    long ret;
+
+    if (!static_branch_unlikely(&ksu_adb_root))
+        return 0;
+
+    if (len < sizeof(kAdbd) - 1 || strcmp(filename + len - (sizeof(kAdbd) - 1), kAdbd))
+        return 0;
+
+#ifdef CONFIG_COMPAT
+    if (envp->is_compat)
+        return 0;
+#endif
+
+    if (is_libadbroot_ok() != 1)
+        return 0;
+
+    ret = setup_ld_preload(current_pt_regs(), (unsigned long *)&envp->ptr.native);
+    if (ret)
+        return ret;
+
+    pr_info("escape to root for adb\n");
+    escape_to_root_for_adb_root();
+    return 0;
+}
+#endif
 
 long ksu_adb_root_handle_execve(struct pt_regs *regs)
 {
