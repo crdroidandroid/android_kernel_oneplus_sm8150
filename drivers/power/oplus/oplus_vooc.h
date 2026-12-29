@@ -140,6 +140,7 @@ struct oplus_vooc_chip {
 	struct delayed_work fastchg_work;
 	struct delayed_work delay_reset_mcu_work;
 	struct delayed_work check_charger_out_work;
+	struct delayed_work svooc_reset_work;
 	struct work_struct vooc_watchdog_work;
 	struct timer_list watchdog;
 
@@ -246,6 +247,9 @@ struct oplus_vooc_chip {
 	int fastcharge_fail_count;
 	bool svooc_adapter_not_support;
 	int svooc_fastchg_abort_cnt;
+	unsigned long svooc_first_abort_jiffies;
+	unsigned long svooc_unplug_jiffies;
+	unsigned long fastchg_started_jiffies;
 	int *vooc_current_lvl;
 	int vooc_current_lvl_cnt;
 	int detach_unexpectly;
@@ -378,4 +382,6 @@ int oplus_vooc_get_reset_active_status(void);
 int oplus_vooc_get_abnormal_adapter_current_cnt(void);
 bool oplus_vooc_get_svooc_adapter_not_support(void);
 void oplus_vooc_set_svooc_adapter_not_support(bool val);
+void oplus_vooc_adapter_plugged(void);
+void oplus_vooc_adapter_unplugged(void);
 #endif /* _OPLUS_VOOC_H */
