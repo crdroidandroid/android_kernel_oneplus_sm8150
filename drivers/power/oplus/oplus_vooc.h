@@ -244,6 +244,8 @@ struct oplus_vooc_chip {
 	bool temp_range_init;
 	int soc_range;
 	int fastcharge_fail_count;
+	bool svooc_adapter_not_support;
+	int svooc_fastchg_abort_cnt;
 	int *vooc_current_lvl;
 	int vooc_current_lvl_cnt;
 	int detach_unexpectly;
@@ -374,4 +376,6 @@ bool oplus_vooc_get_mcu_update_finish_status(void);
 void oplus_vooc_set_update_finish_status_false(void);
 int oplus_vooc_get_reset_active_status(void);
 int oplus_vooc_get_abnormal_adapter_current_cnt(void);
+bool oplus_vooc_get_svooc_adapter_not_support(void);
+void oplus_vooc_set_svooc_adapter_not_support(bool val);
 #endif /* _OPLUS_VOOC_H */
