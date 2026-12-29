@@ -850,6 +850,10 @@ int vooc_hardware_init_cp(int data)
 #define RET_INFO_ALLOW_MAX_CURRENT 6
 
 #define SVOOC_ADAPTER_ABORT_MAX	3
+#define SVOOC_ADAPTER_ABORT_WINDOW_MS	300000
+#define SVOOC_ADAPTER_SESSION_ABORT_MS	12000
+#define SVOOC_ADAPTER_SAME_SESSION_MS	3000
+#define SVOOC_ADAPTER_RESET_DELAY_MS	5000
 
 static bool oplus_vooc_svooc_supported(struct oplus_vooc_chip *chip)
 {
@@ -886,12 +890,59 @@ static void oplus_vooc_fastchg_abort_check(struct oplus_vooc_chip *chip)
 			|| oplus_vooc_svooc_supported(chip)) {
 		return;
 	}
+	if (chip->svooc_first_abort_jiffies == 0
+			|| time_after(jiffies,
+				chip->svooc_first_abort_jiffies
+				+ msecs_to_jiffies(SVOOC_ADAPTER_ABORT_WINDOW_MS))) {
+		chip->svooc_first_abort_jiffies = jiffies;
+		chip->svooc_fastchg_abort_cnt = 0;
+	}
 	if (++chip->svooc_fastchg_abort_cnt >= SVOOC_ADAPTER_ABORT_MAX) {
 		vooc_xlog_printk(CHG_LOG_CRTI,
 			"fast charge aborted %d times, give up and charge normally\n",
 			chip->svooc_fastchg_abort_cnt);
 		oplus_vooc_reject_fastchg_adapter(chip);
 	}
+}
+
+static void svooc_adapter_reset_work_func(struct work_struct *work)
+{
+	struct delayed_work *dwork = to_delayed_work(work);
+	struct oplus_vooc_chip *chip = container_of(dwork,
+		struct oplus_vooc_chip, svooc_reset_work);
+
+	if (chip && oplus_chg_get_chg_type() != POWER_SUPPLY_TYPE_USB_DCP) {
+		oplus_vooc_set_svooc_adapter_not_support(false);
+	}
+}
+
+void oplus_vooc_adapter_unplugged(void)
+{
+	struct oplus_vooc_chip *chip = g_vooc_chip;
+
+	if (!chip) {
+		return;
+	}
+	chip->svooc_unplug_jiffies = jiffies;
+	schedule_delayed_work(&chip->svooc_reset_work,
+		msecs_to_jiffies(SVOOC_ADAPTER_RESET_DELAY_MS));
+}
+
+void oplus_vooc_adapter_plugged(void)
+{
+	struct oplus_vooc_chip *chip = g_vooc_chip;
+
+	if (!chip) {
+		return;
+	}
+	cancel_delayed_work_sync(&chip->svooc_reset_work);
+	if (chip->svooc_unplug_jiffies != 0
+			&& !time_before(jiffies,
+				chip->svooc_unplug_jiffies
+				+ msecs_to_jiffies(SVOOC_ADAPTER_SAME_SESSION_MS))) {
+		oplus_vooc_set_svooc_adapter_not_support(false);
+	}
+	chip->svooc_unplug_jiffies = 0;
 }
 
 static void oplus_vooc_fastchg_func(struct work_struct *work)
@@ -941,7 +992,12 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 			vooc_xlog_printk(CHG_LOG_CRTI, "  data err:0x%x\n", data);
 			oplus_chg_vooc_mcu_error(data);
 			if (chip->fastchg_started == true) {
-				oplus_vooc_fastchg_abort_check(chip);
+				if (chip->fastchg_started_jiffies != 0
+						&& time_before(jiffies,
+							chip->fastchg_started_jiffies
+							+ msecs_to_jiffies(SVOOC_ADAPTER_SESSION_ABORT_MS))) {
+					oplus_vooc_fastchg_abort_check(chip);
+				}
 				chip->allow_reading = true;
 				chip->fastchg_started = false;
 				chip->fastchg_to_normal = false;
@@ -1014,6 +1070,7 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 			oplus_chg_set_input_current_without_aicl(1200);
 			chip->allow_reading = false;
 			chip->fastchg_started = true;
+			chip->fastchg_started_jiffies = jiffies;
 			chip->fastchg_ing = false;
 			chip->fastchg_dummy_started = false;
 			chip->fastchg_to_warm = false;
@@ -1851,6 +1908,7 @@ void oplus_vooc_init(struct oplus_vooc_chip *chip)
 	chip->suspend_charger = false;
 	chip->svooc_adapter_not_support = false;
 	chip->svooc_fastchg_abort_cnt = 0;
+	chip->svooc_first_abort_jiffies = 0;
 	chip->temp_range_init = false;
 	chip->w_soc_temp_to_mcu = false;
 	oplus_vooc_init_watchdog_timer(chip);
@@ -1858,6 +1916,7 @@ void oplus_vooc_init(struct oplus_vooc_chip *chip)
 	oplus_vooc_awake_init(chip);
 	INIT_DELAYED_WORK(&chip->fastchg_work, oplus_vooc_fastchg_func);
 	INIT_DELAYED_WORK(&chip->check_charger_out_work, check_charger_out_work_func);
+	INIT_DELAYED_WORK(&chip->svooc_reset_work, svooc_adapter_reset_work_func);
 	INIT_WORK(&chip->vooc_watchdog_work, vooc_watchdog_work_func);
 	g_vooc_chip = chip;
 	chip->vops->eint_regist(chip);
@@ -2461,6 +2520,7 @@ void oplus_vooc_set_svooc_adapter_not_support(bool val)
 		g_vooc_chip->svooc_adapter_not_support = val;
 		if (!val) {
 			g_vooc_chip->svooc_fastchg_abort_cnt = 0;
+			g_vooc_chip->svooc_first_abort_jiffies = 0;
 		}
 	}
 }
