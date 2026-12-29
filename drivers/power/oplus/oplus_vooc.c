@@ -849,6 +849,51 @@ int vooc_hardware_init_cp(int data)
 #define RET_INFO_LIMIT_CURRENT 5
 #define RET_INFO_ALLOW_MAX_CURRENT 6
 
+#define SVOOC_ADAPTER_ABORT_MAX	3
+
+static bool oplus_vooc_svooc_supported(struct oplus_vooc_chip *chip)
+{
+	return chip->support_single_batt_svooc
+		|| chip->support_vooc_by_normal_charger_path;
+}
+
+static void oplus_vooc_reject_fastchg_adapter(struct oplus_vooc_chip *chip)
+{
+	chip->svooc_adapter_not_support = true;
+	chip->fast_chg_type = FASTCHG_CHARGER_TYPE_UNKOWN;
+	oplus_chg_set_fast_chg_type(chip->fast_chg_type);
+	chip->allow_reading = true;
+	chip->fastchg_started = false;
+	chip->fastchg_ing = false;
+	chip->fastchg_to_normal = true;
+	chip->fastchg_to_warm = false;
+	chip->fastchg_low_temp_full = false;
+	chip->fastchg_dummy_started = false;
+	chip->btb_temp_over = false;
+	oplus_set_fg_i2c_err_occured(false);
+	oplus_chg_set_chargerid_switch_val(0);
+	chip->vops->set_switch_mode(chip, NORMAL_CHARGER_MODE);
+	oplus_vooc_check_set_mcu_sleep();
+	oplus_vooc_del_watchdog_timer(chip);
+	oplus_vooc_set_awake(chip, false);
+	vooc_xlog_printk(CHG_LOG_CRTI,
+		"adapter requires unsupported fast charge, switch to normal charger\n");
+}
+
+static void oplus_vooc_fastchg_abort_check(struct oplus_vooc_chip *chip)
+{
+	if (chip->svooc_adapter_not_support
+			|| oplus_vooc_svooc_supported(chip)) {
+		return;
+	}
+	if (++chip->svooc_fastchg_abort_cnt >= SVOOC_ADAPTER_ABORT_MAX) {
+		vooc_xlog_printk(CHG_LOG_CRTI,
+			"fast charge aborted %d times, give up and charge normally\n",
+			chip->svooc_fastchg_abort_cnt);
+		oplus_vooc_reject_fastchg_adapter(chip);
+	}
+}
+
 static void oplus_vooc_fastchg_func(struct work_struct *work)
 {
 	struct delayed_work *dwork = to_delayed_work(work);
@@ -896,6 +941,7 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 			vooc_xlog_printk(CHG_LOG_CRTI, "  data err:0x%x\n", data);
 			oplus_chg_vooc_mcu_error(data);
 			if (chip->fastchg_started == true) {
+				oplus_vooc_fastchg_abort_check(chip);
 				chip->allow_reading = true;
 				chip->fastchg_started = false;
 				chip->fastchg_to_normal = false;
@@ -1008,6 +1054,9 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 			chip->allowed_current_max = -EINVAL;
 		}
 	} else if (data == VOOC_NOTIFY_FAST_ABSENT) {
+		if (chip->fastchg_started == true) {
+			oplus_vooc_fastchg_abort_check(chip);
+		}
 		chip->allow_reading = true;
 		chip->fastchg_started = false;
 		chip->fastchg_to_normal = false;
@@ -1069,7 +1118,10 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 		}
 		oplus_chg_set_fast_chg_type(chip->fast_chg_type);
 		adapter_model_factory = 0;
-		if (chip->fast_chg_type == 0x0F
+		if (chip->fast_chg_type == CHARGER_SUBTYPE_FASTCHG_SVOOC
+				&& !oplus_vooc_svooc_supported(chip)) {
+			oplus_vooc_reject_fastchg_adapter(chip);
+		} else if (chip->fast_chg_type == 0x0F
 				|| chip->fast_chg_type == 0x1F
 				|| chip->fast_chg_type == 0x3F
 				|| chip->fast_chg_type == 0x7F) {
@@ -1315,6 +1367,9 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 	} else if (data == VOOC_NOTIFY_BAD_CONNECTED || data == VOOC_NOTIFY_DATA_UNKNOWN) {
 		vooc_xlog_printk(CHG_LOG_CRTI,
 			" fastchg bad connected, switch NORMAL_CHARGER_MODE\n");
+		if (chip->fastchg_started == true) {
+			oplus_vooc_fastchg_abort_check(chip);
+		}
 		/*usb bad connected, stop fastchg*/
 		chip->btb_temp_over = false;	/*to switch to normal mode*/
 		if (chip->support_single_batt_svooc == 1) {
@@ -1794,6 +1849,8 @@ void oplus_vooc_init(struct oplus_vooc_chip *chip)
 	chip->set_vooc_current_limit = VOOC_MAX_CURRENT_NO_LIMIT;
 	chip->reset_adapter = false;
 	chip->suspend_charger = false;
+	chip->svooc_adapter_not_support = false;
+	chip->svooc_fastchg_abort_cnt = 0;
 	chip->temp_range_init = false;
 	chip->w_soc_temp_to_mcu = false;
 	oplus_vooc_init_watchdog_timer(chip);
@@ -2384,6 +2441,27 @@ bool oplus_vooc_get_detach_unexpectly(void)
 	} else {
 		chg_err("detach_unexpectly = %d\n", g_vooc_chip->detach_unexpectly);
 		return g_vooc_chip->detach_unexpectly;
+	}
+}
+
+bool oplus_vooc_get_svooc_adapter_not_support(void)
+{
+	if (!g_vooc_chip) {
+		return false;
+	} else {
+		return g_vooc_chip->svooc_adapter_not_support;
+	}
+}
+
+void oplus_vooc_set_svooc_adapter_not_support(bool val)
+{
+	if (!g_vooc_chip) {
+		return;
+	} else {
+		g_vooc_chip->svooc_adapter_not_support = val;
+		if (!val) {
+			g_vooc_chip->svooc_fastchg_abort_cnt = 0;
+		}
 	}
 }
 

@@ -1163,6 +1163,9 @@ bool is_allow_fast_chg_real(struct oplus_vooc_chip *chip)
 	if (chg_type != POWER_SUPPLY_TYPE_USB_DCP) {
 		return false;
 	}
+	if (chip->svooc_adapter_not_support) {
+		return false;
+	}
 	if (temp < chip->vooc_low_temp) {
 		return false;
 	}
@@ -1272,6 +1275,13 @@ static bool is_allow_fast_chg_dummy(struct oplus_vooc_chip *chip)
 void switch_fast_chg(struct oplus_vooc_chip *chip)
 {
 	bool allow_real = false;
+	if (chip->svooc_adapter_not_support) {
+		oplus_vooc_set_fastchg_allow(false);
+		if (chip->dpdm_switch_mode != NORMAL_CHARGER_MODE) {
+			opchg_set_switch_mode(chip, NORMAL_CHARGER_MODE);
+		}
+		return;
+	}
 	if (chip->dpdm_switch_mode == VOOC_CHARGER_MODE
 		&& gpio_get_value(chip->vooc_gpio.switch1_gpio) == 1)
 		{
