@@ -992,7 +992,11 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 			vooc_xlog_printk(CHG_LOG_CRTI, "  data err:0x%x\n", data);
 			oplus_chg_vooc_mcu_error(data);
 			if (chip->fastchg_started == true) {
-				if (chip->fastchg_started_jiffies != 0
+				if (chip->fastchg_ing) {
+					/* session reached the data phase: the adapter
+					 * can fast charge, forgive earlier aborts */
+					chip->svooc_fastchg_abort_cnt = 0;
+				} else if (chip->fastchg_started_jiffies != 0
 						&& time_before(jiffies,
 							chip->fastchg_started_jiffies
 							+ msecs_to_jiffies(SVOOC_ADAPTER_SESSION_ABORT_MS))) {
