@@ -854,6 +854,7 @@ int vooc_hardware_init_cp(int data)
 #define SVOOC_ADAPTER_SESSION_ABORT_MS	12000
 #define SVOOC_ADAPTER_SAME_SESSION_MS	3000
 #define SVOOC_ADAPTER_RESET_DELAY_MS	5000
+#define SVOOC_ADAPTER_VBUS_BOUNCE_WINDOW_MS	30000
 
 static bool oplus_vooc_svooc_supported(struct oplus_vooc_chip *chip)
 {
@@ -923,7 +924,9 @@ void oplus_vooc_adapter_unplugged(void)
 	if (!chip) {
 		return;
 	}
-	chip->svooc_unplug_jiffies = jiffies;
+	if (chip->svooc_unplug_jiffies == 0) {
+		chip->svooc_unplug_jiffies = jiffies;
+	}
 	schedule_delayed_work(&chip->svooc_reset_work,
 		msecs_to_jiffies(SVOOC_ADAPTER_RESET_DELAY_MS));
 }
@@ -936,13 +939,33 @@ void oplus_vooc_adapter_plugged(void)
 		return;
 	}
 	cancel_delayed_work_sync(&chip->svooc_reset_work);
-	if (chip->svooc_unplug_jiffies != 0
-			&& !time_before(jiffies,
+	if (chip->svooc_unplug_jiffies != 0) {
+		if (!time_before(jiffies,
 				chip->svooc_unplug_jiffies
 				+ msecs_to_jiffies(SVOOC_ADAPTER_SAME_SESSION_MS))) {
-		oplus_vooc_set_svooc_adapter_not_support(false);
+			oplus_vooc_set_svooc_adapter_not_support(false);
+			chip->svooc_fastchg_abort_cnt = 0;
+			chip->svooc_first_abort_jiffies = 0;
+		}
 	}
 	chip->svooc_unplug_jiffies = 0;
+}
+
+static void svooc_vbus_check_work_func(struct work_struct *work)
+{
+	struct delayed_work *dwork = to_delayed_work(work);
+	struct oplus_vooc_chip *chip = container_of(dwork,
+		struct oplus_vooc_chip, svooc_vbus_check_work);
+
+	/* VBUS dropped while a VOOC session was recently active. If the
+	 * charger is detected as DCP again, the adapter bounced and
+	 * reconnected mid-session - count it as a fast-charge abort.
+	 * Any other charger type means the charger stayed unplugged. */
+	vooc_xlog_printk(CHG_LOG_CRTI,
+		"vbus check: chg_type=%d, abort_cnt=%d\n",
+		oplus_chg_get_chg_type(), chip ? chip->svooc_fastchg_abort_cnt : -1);
+	if (chip && oplus_chg_get_chg_type() == POWER_SUPPLY_TYPE_USB_DCP)
+		oplus_vooc_fastchg_abort_check(chip);
 }
 
 static void oplus_vooc_fastchg_func(struct work_struct *work)
@@ -992,11 +1015,8 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 			vooc_xlog_printk(CHG_LOG_CRTI, "  data err:0x%x\n", data);
 			oplus_chg_vooc_mcu_error(data);
 			if (chip->fastchg_started == true) {
-				if (chip->fastchg_ing) {
-					/* session reached the data phase: the adapter
-					 * can fast charge, forgive earlier aborts */
-					chip->svooc_fastchg_abort_cnt = 0;
-				} else if (chip->fastchg_started_jiffies != 0
+				if (chip->fastchg_ing == false
+						&& chip->fastchg_started_jiffies != 0
 						&& time_before(jiffies,
 							chip->fastchg_started_jiffies
 							+ msecs_to_jiffies(SVOOC_ADAPTER_SESSION_ABORT_MS))) {
@@ -1034,6 +1054,7 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 			goto out;
 		}
 	}
+	chip->vooc_last_frame_jiffies = jiffies;
 	vooc_xlog_printk(CHG_LOG_CRTI, " recv data:0x%x, ap:0x%x, mcu:0x%x\n",
 		data, chip->fw_data_version, chip->fw_mcu_version);
 	if(data == VOOC_NOTIFY_FAST_ABSENT ||
@@ -1921,6 +1942,7 @@ void oplus_vooc_init(struct oplus_vooc_chip *chip)
 	INIT_DELAYED_WORK(&chip->fastchg_work, oplus_vooc_fastchg_func);
 	INIT_DELAYED_WORK(&chip->check_charger_out_work, check_charger_out_work_func);
 	INIT_DELAYED_WORK(&chip->svooc_reset_work, svooc_adapter_reset_work_func);
+	INIT_DELAYED_WORK(&chip->svooc_vbus_check_work, svooc_vbus_check_work_func);
 	INIT_WORK(&chip->vooc_watchdog_work, vooc_watchdog_work_func);
 	g_vooc_chip = chip;
 	chip->vops->eint_regist(chip);
@@ -2148,10 +2170,20 @@ bool oplus_vooc_get_btb_temp_over(void)
 
 void oplus_vooc_reset_fastchg_after_usbout(void)
 {
-	if (!g_vooc_chip) {
+	struct oplus_vooc_chip *chip = g_vooc_chip;
+
+	if (!chip) {
 		return;
-	} else {
-		g_vooc_chip->vops->reset_fastchg_after_usbout(g_vooc_chip);
+	}
+	chip->vops->reset_fastchg_after_usbout(chip);
+	if (chip->vooc_last_frame_jiffies != 0
+			&& time_before(jiffies,
+				chip->vooc_last_frame_jiffies
+				+ msecs_to_jiffies(SVOOC_ADAPTER_VBUS_BOUNCE_WINDOW_MS))) {
+		vooc_xlog_printk(CHG_LOG_CRTI,
+			"vbus down during recent VOOC session, schedule check\n");
+		schedule_delayed_work(&chip->svooc_vbus_check_work,
+			msecs_to_jiffies(SVOOC_ADAPTER_SAME_SESSION_MS));
 	}
 }
 
