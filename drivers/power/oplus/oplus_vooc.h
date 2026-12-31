@@ -141,6 +141,7 @@ struct oplus_vooc_chip {
 	struct delayed_work delay_reset_mcu_work;
 	struct delayed_work check_charger_out_work;
 	struct delayed_work svooc_reset_work;
+	struct delayed_work svooc_vbus_check_work;
 	struct work_struct vooc_watchdog_work;
 	struct timer_list watchdog;
 
@@ -250,6 +251,7 @@ struct oplus_vooc_chip {
 	unsigned long svooc_first_abort_jiffies;
 	unsigned long svooc_unplug_jiffies;
 	unsigned long fastchg_started_jiffies;
+	unsigned long vooc_last_frame_jiffies;
 	int *vooc_current_lvl;
 	int vooc_current_lvl_cnt;
 	int detach_unexpectly;
