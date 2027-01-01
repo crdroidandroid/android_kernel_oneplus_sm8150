@@ -855,6 +855,8 @@ int vooc_hardware_init_cp(int data)
 #define SVOOC_ADAPTER_SAME_SESSION_MS	3000
 #define SVOOC_ADAPTER_RESET_DELAY_MS	5000
 #define SVOOC_ADAPTER_VBUS_BOUNCE_WINDOW_MS	30000
+#define SVOOC_ADAPTER_RETRY_BASE_MS		900000
+#define SVOOC_ADAPTER_RETRY_MAX_MS		7200000
 
 static bool oplus_vooc_svooc_supported(struct oplus_vooc_chip *chip)
 {
@@ -864,6 +866,9 @@ static bool oplus_vooc_svooc_supported(struct oplus_vooc_chip *chip)
 
 static void oplus_vooc_reject_fastchg_adapter(struct oplus_vooc_chip *chip)
 {
+	unsigned int shift;
+	unsigned long delay_ms;
+
 	chip->svooc_adapter_not_support = true;
 	chip->fast_chg_type = FASTCHG_CHARGER_TYPE_UNKOWN;
 	oplus_chg_set_fast_chg_type(chip->fast_chg_type);
@@ -881,8 +886,24 @@ static void oplus_vooc_reject_fastchg_adapter(struct oplus_vooc_chip *chip)
 	oplus_vooc_check_set_mcu_sleep();
 	oplus_vooc_del_watchdog_timer(chip);
 	oplus_vooc_set_awake(chip, false);
+	/* schedule a probe retry with exponential backoff so an
+	 * intermittently unstable adapter gets periodic chances to
+	 * fast charge instead of being blacklisted until replug */
+	chip->svooc_retry_cnt++;
+	shift = chip->svooc_retry_cnt - 1;
+	if (shift > 3)
+		shift = 3;
+	delay_ms = SVOOC_ADAPTER_RETRY_BASE_MS << shift;
+	if (delay_ms > SVOOC_ADAPTER_RETRY_MAX_MS)
+		delay_ms = SVOOC_ADAPTER_RETRY_MAX_MS;
+	cancel_delayed_work_sync(&chip->svooc_retry_work);
+	schedule_delayed_work(&chip->svooc_retry_work,
+		msecs_to_jiffies(delay_ms));
 	vooc_xlog_printk(CHG_LOG_CRTI,
 		"adapter requires unsupported fast charge, switch to normal charger\n");
+	vooc_xlog_printk(CHG_LOG_CRTI,
+		"fast charge probe retry in %lu ms (reject #%u)\n",
+		delay_ms, chip->svooc_retry_cnt);
 }
 
 static void oplus_vooc_fastchg_abort_check(struct oplus_vooc_chip *chip)
@@ -946,6 +967,8 @@ void oplus_vooc_adapter_plugged(void)
 			oplus_vooc_set_svooc_adapter_not_support(false);
 			chip->svooc_fastchg_abort_cnt = 0;
 			chip->svooc_first_abort_jiffies = 0;
+			chip->svooc_retry_cnt = 0;
+			cancel_delayed_work_sync(&chip->svooc_retry_work);
 		}
 	}
 	chip->svooc_unplug_jiffies = 0;
@@ -966,6 +989,34 @@ static void svooc_vbus_check_work_func(struct work_struct *work)
 		oplus_chg_get_chg_type(), chip ? chip->svooc_fastchg_abort_cnt : -1);
 	if (chip && oplus_chg_get_chg_type() == POWER_SUPPLY_TYPE_USB_DCP)
 		oplus_vooc_fastchg_abort_check(chip);
+}
+
+static void svooc_adapter_retry_work_func(struct work_struct *work)
+{
+	struct delayed_work *dwork = to_delayed_work(work);
+	struct oplus_vooc_chip *chip = container_of(dwork,
+		struct oplus_vooc_chip, svooc_retry_work);
+
+	if (!chip || !chip->svooc_adapter_not_support)
+		return;
+
+	/* probe window: let VOOC negotiation run again. Abort counters
+	 * restart so the adapter gets a fresh abort budget; if it is
+	 * still unstable it will be rejected again and the backoff
+	 * grows. fastchg_to_normal must be cleared as well: both
+	 * is_allow_fast_chg_real() and is_allow_fast_chg_dummy() refuse
+	 * fast charge while it is set, and nothing else clears it while
+	 * the MCU is asleep. reset_mcu_delay reopens the fast-switch
+	 * gate in oplus_chg_fast_switch_check() as insurance. */
+	chip->svooc_adapter_not_support = false;
+	chip->svooc_fastchg_abort_cnt = 0;
+	chip->svooc_first_abort_jiffies = 0;
+	chip->fastchg_to_normal = false;
+	reset_mcu_delay = 0;
+	oplus_chg_wake_update_work();
+	vooc_xlog_printk(CHG_LOG_CRTI,
+		"fast charge probe retry, reject count %u\n",
+		chip->svooc_retry_cnt);
 }
 
 static void oplus_vooc_fastchg_func(struct work_struct *work)
@@ -1934,6 +1985,7 @@ void oplus_vooc_init(struct oplus_vooc_chip *chip)
 	chip->svooc_adapter_not_support = false;
 	chip->svooc_fastchg_abort_cnt = 0;
 	chip->svooc_first_abort_jiffies = 0;
+	chip->svooc_retry_cnt = 0;
 	chip->temp_range_init = false;
 	chip->w_soc_temp_to_mcu = false;
 	oplus_vooc_init_watchdog_timer(chip);
@@ -1943,6 +1995,7 @@ void oplus_vooc_init(struct oplus_vooc_chip *chip)
 	INIT_DELAYED_WORK(&chip->check_charger_out_work, check_charger_out_work_func);
 	INIT_DELAYED_WORK(&chip->svooc_reset_work, svooc_adapter_reset_work_func);
 	INIT_DELAYED_WORK(&chip->svooc_vbus_check_work, svooc_vbus_check_work_func);
+	INIT_DELAYED_WORK(&chip->svooc_retry_work, svooc_adapter_retry_work_func);
 	INIT_WORK(&chip->vooc_watchdog_work, vooc_watchdog_work_func);
 	g_vooc_chip = chip;
 	chip->vops->eint_regist(chip);
