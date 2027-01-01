@@ -143,6 +143,7 @@ struct oplus_vooc_chip {
 	struct delayed_work svooc_reset_work;
 	struct delayed_work svooc_vbus_check_work;
 	struct delayed_work svooc_retry_work;
+	struct delayed_work svooc_unlatch_work;
 	struct work_struct vooc_watchdog_work;
 	struct timer_list watchdog;
 

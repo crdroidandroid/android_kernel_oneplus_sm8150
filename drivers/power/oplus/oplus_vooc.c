@@ -857,6 +857,7 @@ int vooc_hardware_init_cp(int data)
 #define SVOOC_ADAPTER_VBUS_BOUNCE_WINDOW_MS	30000
 #define SVOOC_ADAPTER_RETRY_BASE_MS		900000
 #define SVOOC_ADAPTER_RETRY_MAX_MS		7200000
+#define SVOOC_ADAPTER_UNLATCH_DELAY_MS		30000
 
 static bool oplus_vooc_svooc_supported(struct oplus_vooc_chip *chip)
 {
@@ -897,6 +898,7 @@ static void oplus_vooc_reject_fastchg_adapter(struct oplus_vooc_chip *chip)
 	if (delay_ms > SVOOC_ADAPTER_RETRY_MAX_MS)
 		delay_ms = SVOOC_ADAPTER_RETRY_MAX_MS;
 	cancel_delayed_work_sync(&chip->svooc_retry_work);
+	cancel_delayed_work_sync(&chip->svooc_unlatch_work);
 	schedule_delayed_work(&chip->svooc_retry_work,
 		msecs_to_jiffies(delay_ms));
 	vooc_xlog_printk(CHG_LOG_CRTI,
@@ -1017,6 +1019,27 @@ static void svooc_adapter_retry_work_func(struct work_struct *work)
 	vooc_xlog_printk(CHG_LOG_CRTI,
 		"fast charge probe retry, reject count %u\n",
 		chip->svooc_retry_cnt);
+}
+
+static void svooc_unlatch_work_func(struct work_struct *work)
+{
+	struct delayed_work *dwork = to_delayed_work(work);
+	struct oplus_vooc_chip *chip = container_of(dwork,
+		struct oplus_vooc_chip, svooc_unlatch_work);
+
+	/* A BAD_CONNECTED/DATA_UNKNOWN abort latched fastchg_to_normal
+	 * until replug. Give fast charge another chance after a pause;
+	 * repeated failures accumulate in the abort counter and end up
+	 * in the reject/backoff path instead. */
+	if (!chip || chip->svooc_adapter_not_support
+			|| oplus_chg_get_chg_type() != POWER_SUPPLY_TYPE_USB_DCP
+			|| !chip->fastchg_to_normal)
+		return;
+	chip->fastchg_to_normal = false;
+	reset_mcu_delay = 0;
+	oplus_chg_wake_update_work();
+	vooc_xlog_printk(CHG_LOG_CRTI,
+		"fast charge unlatch after adapter abort, retry VOOC\n");
 }
 
 static void oplus_vooc_fastchg_func(struct work_struct *work)
@@ -1502,6 +1525,13 @@ static void oplus_vooc_fastchg_func(struct work_struct *work)
 			" fastchg bad connected, switch NORMAL_CHARGER_MODE\n");
 		if (chip->fastchg_started == true) {
 			oplus_vooc_fastchg_abort_check(chip);
+			/* the session-end cleanup below latches
+			 * fastchg_to_normal until replug; schedule a delayed
+			 * unlatch so fast charge gets retried instead of
+			 * staying disabled forever */
+			cancel_delayed_work_sync(&chip->svooc_unlatch_work);
+			schedule_delayed_work(&chip->svooc_unlatch_work,
+				msecs_to_jiffies(SVOOC_ADAPTER_UNLATCH_DELAY_MS));
 		}
 		/*usb bad connected, stop fastchg*/
 		chip->btb_temp_over = false;	/*to switch to normal mode*/
@@ -1996,6 +2026,7 @@ void oplus_vooc_init(struct oplus_vooc_chip *chip)
 	INIT_DELAYED_WORK(&chip->svooc_reset_work, svooc_adapter_reset_work_func);
 	INIT_DELAYED_WORK(&chip->svooc_vbus_check_work, svooc_vbus_check_work_func);
 	INIT_DELAYED_WORK(&chip->svooc_retry_work, svooc_adapter_retry_work_func);
+	INIT_DELAYED_WORK(&chip->svooc_unlatch_work, svooc_unlatch_work_func);
 	INIT_WORK(&chip->vooc_watchdog_work, vooc_watchdog_work_func);
 	g_vooc_chip = chip;
 	chip->vops->eint_regist(chip);
