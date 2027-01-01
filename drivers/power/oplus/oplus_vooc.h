@@ -142,6 +142,7 @@ struct oplus_vooc_chip {
 	struct delayed_work check_charger_out_work;
 	struct delayed_work svooc_reset_work;
 	struct delayed_work svooc_vbus_check_work;
+	struct delayed_work svooc_retry_work;
 	struct work_struct vooc_watchdog_work;
 	struct timer_list watchdog;
 
@@ -248,6 +249,7 @@ struct oplus_vooc_chip {
 	int fastcharge_fail_count;
 	bool svooc_adapter_not_support;
 	int svooc_fastchg_abort_cnt;
+	unsigned int svooc_retry_cnt;
 	unsigned long svooc_first_abort_jiffies;
 	unsigned long svooc_unplug_jiffies;
 	unsigned long fastchg_started_jiffies;
